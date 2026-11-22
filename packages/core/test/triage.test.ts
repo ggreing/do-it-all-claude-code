@@ -136,6 +136,14 @@ test('decision 230: the lead coordinates, tags each subtask with its difficulty 
   assert.doesNotMatch(text, /run the build or the tests yourself/);
 });
 
+test('decision 236: the brief says a scope is what a worker may write, not where it looks', () => {
+  const r = triage({ prompt: '모듈 단위로 리팩터링해줘' });
+  const SCOPE_RULE = 'The scope is what the worker may write, not where it looks (every worker reads the whole repo): for a bug\'s fix, give the module or package, not only the file where the error shows, and leave the scope line out when no other writer runs at the same time.';
+  // the unlisted team brief (which asks for a report) and the listed brief (values given) both carry the rule
+  assert.ok(formatTriageContext(r, DEFAULT_PRESETS[r.level]).includes(SCOPE_RULE), 'unlisted team brief');
+  assert.ok(formatTriageContext(r, DEFAULT_PRESETS[r.level], DEFAULT_PRESETS, { checkability: 'checkable' }).includes(SCOPE_RULE), 'listed brief');
+});
+
 test('decision 232: once the router knows whether it can check results, the brief lists the values and asks for no report', () => {
   const r = triage({ prompt: '모듈 단위로 리팩터링해줘' });
   const coder = DEFAULT_PRESETS.L2.roles.find(m => m.role === 'coder')!;

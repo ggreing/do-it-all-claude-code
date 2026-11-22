@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_PRESETS, PROTECTED_WRITE_PATHS } from '@do-it-all-claude-code/core';
 import { AWAITING_USER_MARKER, awaitsUser, classifyPrompt } from '../src/continuation.ts';
-import { checkAgentCall, defaultStartStep, globTargetsOnlyNonSource, managedRole, parseDifficultyTag, parseScope, parseTag, resolveCallDifficulty, scopeChangesSource, scopeFileBody, stepOf, type AgentCallInput } from '../src/policy.ts';
+import { checkAgentCall, defaultStartStep, globTargetsOnlyNonSource, managedRole, parseDifficultyTag, parseScope, parseTag, resolveCallDifficulty, scopeChangesSource, scopeFileBody, stepOf, widenSoloBugScope, type AgentCallInput, type SoloBugScopeInput } from '../src/policy.ts';
 
 test('only do-it-all-claude-code:<role> agent types are managed', () => {
   assert.equal(managedRole('do-it-all-claude-code:coder'), 'coder');
@@ -37,6 +37,26 @@ test('scope line: second line, repo-relative globs; missing means the whole repo
   const body = scopeFileBody(['**'], true);
   assert.deepEqual(body.protected, [...PROTECTED_WRITE_PATHS]);
   assert.equal(body.unscoped, true);
+});
+
+test('decision 236: a hard bug with a single source coder and no parallel writer widens the scope to the repo', () => {
+  const base: SoloBugScopeInput = { role: 'coder', requestDifficulty: 'hard', scope: ['sympy/matrices/expressions/blockmatrix.py'], unscoped: false, coderCount: 1, otherActiveWriters: 0 };
+  assert.equal(widenSoloBugScope(base), true, 'the symptom-file scope of a solo hard bug coder is widened');
+  // kept: another writer of the request is running (decision 178 keeps concurrent writers disjoint)
+  assert.equal(widenSoloBugScope({ ...base, otherActiveWriters: 1 }), false);
+  // kept: a multi-coder team may split the work into parallel writers
+  assert.equal(widenSoloBugScope({ ...base, coderCount: 2 }), false);
+  // kept: a scope confined to non-source files (tests, docs) stays as the lead gave it
+  assert.equal(widenSoloBugScope({ ...base, scope: ['tests/test_blockmatrix.py'] }), false);
+  assert.equal(widenSoloBugScope({ ...base, scope: ['docs/guide.md'] }), false);
+  // kept: not a hard (bug) request, already whole-repo, or not a coder
+  assert.equal(widenSoloBugScope({ ...base, requestDifficulty: 'moderate' }), false);
+  assert.equal(widenSoloBugScope({ ...base, requestDifficulty: 'routine' }), false);
+  assert.equal(widenSoloBugScope({ ...base, unscoped: true, scope: ['**'] }), false);
+  assert.equal(widenSoloBugScope({ ...base, role: 'reviewer' }), false);
+  assert.equal(widenSoloBugScope({ ...base, role: 'tester' }), false);
+  // a mixed scope that still reaches source is widened (the source part is what matters)
+  assert.equal(widenSoloBugScope({ ...base, scope: ['sympy/core/add.py', 'docs/guide.md'] }), true);
 });
 
 test('model/effort map to ladder steps by alias or pinned id', () => {

@@ -208,6 +208,39 @@ export function scopeFileBody(allowed: string[], unscoped: boolean) {
   return { allowed, protected: [...PROTECTED_WRITE_PATHS], ...(unscoped ? { unscoped: true } : {}) };
 }
 
+// ------------------------------------------------------------------ solo-bug scope widening (decision 236)
+
+export interface SoloBugScopeInput {
+  role: Role;
+  /** The request's difficulty; widening is for a hard (bug) request only. */
+  requestDifficulty: Difficulty;
+  /** This call's write-scope globs and whether it is already the whole repo. */
+  scope: readonly string[];
+  unscoped: boolean;
+  /** The team's coder slot count: a multi-coder team (>1) may split the work into parallel writers, so it is left alone. */
+  coderCount: number;
+  /** Writer subtasks of the request dispatched and not finished, OTHER than this one. */
+  otherActiveWriters: number;
+}
+
+/**
+ * Decision 236 (sympy-17630): a hard (bug) request handled by a SINGLE source-fixing coder gets its write scope
+ * widened to the whole repository. The lead sizes and grades a bug without tracing it (decision 230), so a
+ * `[scope: ...]` it set to the symptom file can shut the coder out of the real cause (17630 was scoped to
+ * blockmatrix.py, but the fix is in matexpr.py). Widened only when nothing parallel is at stake: a one-coder team
+ * (a multi-coder team may run parallel writers), and no other writer of the request running — decision 178 keeps
+ * concurrent writers to disjoint scopes, so widening one would collide with the others. An already-whole-repo
+ * scope, and a scope confined to non-source files (tests, docs, config), are left exactly as the lead gave them.
+ */
+export function widenSoloBugScope(i: SoloBugScopeInput): boolean {
+  return i.role === 'coder'
+    && i.requestDifficulty === 'hard'
+    && !i.unscoped
+    && scopeChangesSource(i.scope, i.unscoped)
+    && i.coderCount === 1
+    && i.otherActiveWriters === 0;
+}
+
 // ------------------------------------------------------------------ the check
 
 export interface AgentCallInput {

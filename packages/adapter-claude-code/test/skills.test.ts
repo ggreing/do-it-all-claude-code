@@ -230,6 +230,18 @@ test('decision 234: the coder runs only the related tests, and the lead asks for
   assert.doesNotMatch(tester, /npm test 2>&1|broke a test that passed before/);
 });
 
+test('decision 236: a bug\'s coder is scoped to the module, not the symptom; the scope bounds writing, not reading', () => {
+  const body = read('skills/lead-orchestrator/SKILL.md');
+  // the write scope bounds writing, not reading; the old "prefer to always set it" line is gone
+  assert.match(body, /the files the worker may \*\*write\*\*, not where it should look/);
+  assert.match(body, /Every worker reads the whole repository; a reviewer's or architect's reading is never limited by a scope\./);
+  assert.doesNotMatch(body, /prefer to always set it/);
+  // a bug's fix is scoped to the module, not the symptom file; the router widens a solo hard-bug source coder
+  assert.match(body, /\*\*A bug's fix is scoped to the module, not the symptom \(decision 236\)\.\*\*/);
+  assert.match(body, /the module or package, not only the file where the error shows/);
+  assert.match(body, /the router itself widens the scope of a hard request's source coder to the whole repository when no other writer is running/);
+});
+
 test('router skill documents both commands', () => {
   const md = read('skills/router/SKILL.md');
   assert.match(md, /^name:\s*router/m);

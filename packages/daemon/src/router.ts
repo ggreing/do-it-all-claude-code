@@ -29,7 +29,7 @@ import { parseReportVerdict, reportAsksForScope, type ReportVerdict } from './re
 import { PromptMemory, acceptanceBlob, addSignal, newAcceptState, storedAcceptance } from './accept.ts';
 import { LEAD_CLASSES, RELEASE_LEVELS, applyRelease, releaseChange, routingHoldoutRate, routingMode, routingView, type RoutingView } from './routing.ts';
 import { BASH_NOT_FOUND, verifyShell, type Shell } from './shell.ts';
-import { checkAgentCall, concurrentWriterProblem, isAgentTool, managedRole, parseDifficultyTag, parseScope, parseTag, resolveCallDifficulty, scopeChangesSource, scopeFileBody, startStep, stepOf } from './policy.ts';
+import { checkAgentCall, concurrentWriterProblem, isAgentTool, managedRole, parseDifficultyTag, parseScope, parseTag, resolveCallDifficulty, scopeChangesSource, scopeFileBody, startStep, stepOf, widenSoloBugScope } from './policy.ts';
 import { classifyProbe, isCheckable, probeCommand, probeTestCommand, PROBE_TIMEOUT_MS } from './checkability.ts';
 import { SessionQueue } from './queue.ts';
 import { TicketStore, addGlobs, removeGlobs, sortScopeGlobs, toolUseIdOf } from './tools.ts';
@@ -939,6 +939,19 @@ export class Router {
       if (prior && prior.agentId && !neverStarted(prior) && (prior.status === 'failed' || prior.status === 'hitl')) {
         if (prior.unscoped) { scope.unscoped = true; scope.allowed = ['**']; }
         else if (!scope.unscoped) scope.allowed = [...new Set([...scope.allowed, ...prior.writeScope])];
+      }
+      // decision 236 (sympy-17630): a hard (bug) request with a single source-fixing coder and no parallel writer
+      // gets its scope widened to the whole repository, so a [scope:] the lead set to the symptom file (without
+      // tracing the cause) does not shut the coder out of the real fix. A multi-coder team or a running sibling
+      // writer keeps its scope, so concurrent writers stay disjoint (decision 178).
+      if (!scope.unscoped) {
+        const otherActiveWriters = subtasks.filter(s => active(s) && s.id !== tag && WRITER_ROLES.has(s.role)).length;
+        const coderCount = req.team.roles.find(r => r.role === 'coder' && r.count > 0)?.count ?? 0;
+        if (widenSoloBugScope({ role, requestDifficulty: req.triage.difficulty ?? DEFAULT_DIFFICULTY, scope: scope.allowed, unscoped: scope.unscoped, coderCount, otherActiveWriters })) {
+          this.#log.info('solo bug coder scope widened to the repository', { requestId: req.id, subtask: tag, from: scope.allowed });
+          scope.allowed = ['**'];
+          scope.unscoped = true;
+        }
       }
     }
     // decision 230 (items 5, 6): this call's difficulty — its [difficulty:] tag, else the request's; a coder that can

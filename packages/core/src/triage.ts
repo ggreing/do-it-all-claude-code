@@ -426,9 +426,12 @@ export function l3SignalRoles(l2: TeamPreset, l3: TeamPreset, difficulty: Diffic
 // Decision 234: an acceptance check worded as a test run ("run the existing tests") sent workers into whole-suite runs;
 // checking is the router's, so the check names behaviour and at most one test file.
 const SPEC = 'then the spec: the goal, where to look (the files and symbols the request names, what you saw; never how or where to fix it) and the acceptance check (the behaviour the request asks for, not a design and not a test run, which is the router\'s; to point at a test, name one test file).';
-const PROMPT_SHAPE = `   The prompt starts with the lines "[subtask:<ID>]", "[scope: <comma-separated globs it may write>]" and, if you tag it, "[difficulty: routine|moderate|hard]"; ${SPEC} Use the values in the router's answer for the role and that difficulty.`;
+// Decision 236 (sympy-17630): the lead scoped a bug's coder to the file where the error showed, the cause was in
+// another module, and the coder could not reach it. The lead does not trace the cause, so a fix's scope is a module.
+const SCOPE_RULE = 'The scope is what the worker may write, not where it looks (every worker reads the whole repo): for a bug\'s fix, give the module or package, not only the file where the error shows, and leave the scope line out when no other writer runs at the same time.';
+const PROMPT_SHAPE = `   The prompt starts with the lines "[subtask:<ID>]", "[scope: <comma-separated globs it may write>]" and, if you tag it, "[difficulty: routine|moderate|hard]"; ${SPEC} ${SCOPE_RULE} Use the values in the router's answer for the role and that difficulty.`;
 // Decision 232: with the values in the brief the lead reports no request difficulty, so every subtask says its own.
-const PROMPT_SHAPE_LISTED = `   The prompt starts with the lines "[subtask:<ID>]", "[scope: <comma-separated globs it may write>]" and "[difficulty: routine|moderate|hard]"; ${SPEC} Tag each subtask with its difficulty and pass that difficulty's model and effort from the list; a call with other values is refused with the right ones.`;
+const PROMPT_SHAPE_LISTED = `   The prompt starts with the lines "[subtask:<ID>]", "[scope: <comma-separated globs it may write>]" and "[difficulty: routine|moderate|hard]"; ${SPEC} ${SCOPE_RULE} Tag each subtask with its difficulty and pass that difficulty's model and effort from the list; a call with other values is refused with the right ones.`;
 
 // Decision 225: size sets the team and the budget; difficulty sets where each role starts on the model x effort
 // grid. The lead reports it before its first Agent call, by the signals of docs/design/difficulty-steps.md, said

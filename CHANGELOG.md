@@ -5,6 +5,16 @@ All notable changes to this project are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- **A bug's coder could be kept away from the cause.** (decision 236.) The lead scopes a subtask before anyone has
+  traced the bug, and a scope set to the file where the error shows could shut the coder out of the file the fix
+  needed: on one hard public bug the cause sat in another module, and the task failed all six runs under the router
+  while it passed four of five without it. The lead's brief and the lead-orchestrator skill now say that a scope is
+  what a worker may write, not where it looks: a bug's fix gets the module or package, or no scope line when no other
+  writer runs at the same time. The router also widens the scope of a hard request's source coder to the whole
+  repository on a one-coder team when no other writer is running; writers sent together keep their disjoint scopes.
+
 ## [0.6.0] — 2026-11-21
 
 ### Fixed
