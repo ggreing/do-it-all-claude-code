@@ -23,6 +23,8 @@ export interface Check { name: string; ok: boolean; detail: string; blocking: bo
 
 /** The oldest Node the router runs on: node:sqlite and the built-in proxy support the egress code needs. setup, doctor and the published package's engines field (scripts/build-npm.mjs) all use 24.5. */
 export const MIN_NODE = [24, 5, 0] as const;
+/** The hooks (relay, guard) run under whatever Node Claude Code starts; they use neither node:sqlite nor the proxy, so 24 is enough. */
+export const MIN_HOOK_NODE = [24, 0, 0] as const;
 export const MIN_CLAUDE = [2, 1, 325] as const;   // decision 186: the team office (plugin/office, OFFICE_MIN_CLAUDE) needs 2.1.325 (earlier floors: per-call effort 2.1.292, hook onFailure 2.1.295)
 
 export function versionAtLeast(v: string, min: readonly number[]): boolean {
@@ -140,7 +142,7 @@ export function compareHookClient(c: HookClient, home: string, port: number): Ch
   const problems: string[] = [];
   if (c.routerHome && norm(c.routerHome) !== norm(home)) problems.push(`hooks use router home ${c.routerHome}, the CLI uses ${home} (set the same DO_IT_ALL_CLAUDE_CODE_HOME for both, or neither)`);
   if (c.port && c.port !== port) problems.push(`hooks use port ${c.port}, the daemon listens on ${port}`);
-  if (c.nodeVersion && !versionAtLeast(c.nodeVersion, MIN_NODE)) problems.push(`hooks run node ${c.nodeVersion} (${c.node ?? '?'}); need >= ${MIN_NODE.join('.')}`);
+  if (c.nodeVersion && !versionAtLeast(c.nodeVersion, MIN_HOOK_NODE)) problems.push(`hooks run node ${c.nodeVersion} (${c.node ?? '?'}); need >= ${MIN_HOOK_NODE[0]}`);
   return { name: 'hooks seen from Claude Code', ok: problems.length === 0, blocking: false,
     detail: problems.join('; ') || `last session ${c.seenAt ?? '?'}: node ${c.nodeVersion ?? '?'}, same home and port` };
 }
