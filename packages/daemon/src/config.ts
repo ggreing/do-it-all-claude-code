@@ -123,7 +123,7 @@ export function readConfigFile(file: string, warnings: string[] = []): ConfigFil
 export const MIN_TOKEN_LENGTH = 16;
 
 export function readToken(file: string): string {
-  if (!fs.existsSync(file)) throw new Error(`token file not found: ${file} (run \`do-it-all-claude-code init\`)`);
+  if (!fs.existsSync(file)) throw new Error(`token file not found: ${file} (run \`do-it-all-claude-code setup\`)`);
   const token = fs.readFileSync(file, 'utf8').trim();
   if (token.length < MIN_TOKEN_LENGTH) throw new Error(`token file is too short: ${file}`);
   return token;

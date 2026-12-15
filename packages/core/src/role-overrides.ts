@@ -435,7 +435,7 @@ export function applyRoleChange(home: string, templateDir: string | undefined, i
   source: SettingsSource, now = new Date()): WriteResult & { generated: GenerateResult } {
   if (!isRoleName(input.role)) throw new SettingsRejected([{ path: 'role', message: `must be one of ${ROLE_NAMES.join(', ')}` }]);
   const role = input.role;
-  if (!templateDir) throw new SettingsRejected([{ path: 'roles', message: 'role edits need the generated plugin: run do-it-all-claude-code init again (it points Claude Code at <home>/plugin)' }], 409);
+  if (!templateDir) throw new SettingsRejected([{ path: 'roles', message: 'role edits need the generated plugin: run do-it-all-claude-code setup again (it points Claude Code at <home>/plugin)' }], 409);
   const template = readText(path.join(templateDir, 'agents', `${role}.md`));
   if (template === null) throw new SettingsRejected([{ path: 'role', message: `the template has no ${role}.md` }], 409);
   const before = readRoleOverride(home, role).override;

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ggreing/do-it-all-claude-code/actions/workflows/ci.yml/badge.svg)](https://github.com/ggreing/do-it-all-claude-code/actions/workflows/ci.yml)
 ![Claude Code 2.1.325+](https://img.shields.io/badge/Claude%20Code-2.1.325%2B-d97757)
-![Node 24+](https://img.shields.io/badge/Node-24%2B-339933)
+![Node 24.5+](https://img.shields.io/badge/Node-24.5%2B-339933)
 [![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
 [![feature work cost: -67%](https://img.shields.io/badge/feature%20work%20cost-%E2%88%9267%25-2ea44f)](docs/measurements/decision230-234-subscription.md)
 
@@ -85,7 +85,8 @@ npx do-it-all-claude-code setup
 ```
 
 (or `npm i -g do-it-all-claude-code`, then `do-it-all-claude-code setup`). Then run `claude`; `/office demo`
-previews the team office. We recommend a Sonnet main session: the lead only coordinates, and the router
+previews the team office. `npx` does not install the command, so after `npx … setup` the commands below are
+`npx do-it-all-claude-code <command>` unless you also install it with `npm i -g`; setup says which applies. We recommend a Sonnet main session: the lead only coordinates, and the router
 puts Opus where the work is hard.
 
 **Inside Claude Code.** If you would rather start from a session:
@@ -100,25 +101,29 @@ The first two install the plugin; `/do-it-all-setup` installs the engine into yo
 daemon.
 
 The daemon starts itself when a Claude Code session starts (`do-it-all-claude-code config set autoStart off`
-turns that off), and `do-it-all-claude-code doctor` checks the setup if something looks off. From source
+turns that off; `stop` alone lasts only until the next session), and `do-it-all-claude-code doctor` checks the
+setup if something looks off. Workers' build and test commands go through your Claude Code permission rules, so
+you are asked for each one until you allow them (see [Workers and permissions](#workers-and-permissions));
+doctor says whether any are allowed. From source
 (contributors): clone, `npm ci`, then `node packages/cli/src/index.ts setup`.
 
 Other commands you'll probably use:
 
 | Command | What it does |
 |---|---|
-| `status`, `stop` | show or stop the daemon |
+| `status [--json]`, `stop` | show or stop the daemon |
 | `mode subscription\|api\|direct\|proxy` | switch modes (below) |
 | `policy show\|accept` | review a project's `.do-it-all-claude-code/policy.json` before it takes effect |
 | `data export`, `data purge` | export or delete what the router has recorded |
-| `uninstall` | undo what `init` did; your data folder stays |
+| `uninstall` | undo what `setup` did; your data folder stays |
+| `help` | every command and option |
 
 ## Subscription or API key
 
 By default it runs on your Claude subscription. In that mode there's no proxy and the router never reads
 or stores your subscription credentials; Claude Code talks to Anthropic exactly as before.
 
-With an API key, `do-it-all-claude-code init --mode api` puts a small local proxy in front of the API. It records
+With an API key, `do-it-all-claude-code setup --mode api` puts a small local proxy in front of the API. It records
 the real token cost of every call and applies daily budgets — $100 per day per local token and $300 per day
 in total by default. Each request holds its worst case (its prompt size and `max_tokens` at the model's
 highest rates) against those caps until it finishes, and does not start when that would not fit. Even so,
@@ -149,7 +154,7 @@ setting the router cannot use stops it from starting rather than quietly going a
 
 In the other direction, Claude Code would otherwise send its own requests for the local proxy at
 `127.0.0.1:<port>` (local token included) through your corporate proxy too. So when a proxy is set,
-`do-it-all-claude-code init --mode api` and `mode api` add `127.0.0.1` and `localhost` to `NO_PROXY` in Claude
+`do-it-all-claude-code setup --mode api` and `mode api` add `127.0.0.1` and `localhost` to `NO_PROXY` in Claude
 Code's settings, keeping your own entries; `mode direct`, `mode subscription` and `uninstall` remove only
 what they added. `do-it-all-claude-code doctor` checks both directions.
 
@@ -164,6 +169,11 @@ Code permission rules. To let workers build and test without being asked each ti
 ```
 claude --allowedTools "Bash(npm test)" "Bash(npm run *)"
 ```
+
+or, to keep it, the same rules under `"permissions": { "allow": [...] }` in `~/.claude/settings.json` or the
+project's `.claude/settings.json`. When the guard refuses a command that is not on its list, its message names
+the entry to add to the project's `.do-it-all-claude-code/policy.json` (`bashAllow`), which counts once you run
+`do-it-all-claude-code policy accept`.
 
 The full list of what's refused, and why, is in [docs/worker-permissions.md](docs/worker-permissions.md).
 

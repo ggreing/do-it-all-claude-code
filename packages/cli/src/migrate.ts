@@ -517,6 +517,6 @@ export function legacyHomeCheck(env: NodeJS.ProcessEnv = process.env, userHome?:
   const source = checkOldHome(old);
   const detail = !source.ok ? `${old} (the previous release's folder) is not one init moves: ${source.why}; move or remove it yourself`
     : lstat(newHome) ? `${old} (the previous release's folder) is still there next to ${newHome}: init does not merge them; remove it once you no longer need it`
-    : `${old} (the previous release's folder) is not moved yet: run ${ROUTER_PLUGIN_NAME} init, which moves it`;
+    : `${old} (the previous release's folder) is not moved yet: run ${ROUTER_PLUGIN_NAME} setup, which moves it`;
   return { name: 'previous home', ok: false, blocking: false, detail };
 }

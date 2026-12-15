@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// do-it-all-claude-code <init|start|stop|status|doctor|routing|data|policy|uninstall|supervise|mode|token|key|proxy>
+// do-it-all-claude-code <command>: `do-it-all-claude-code help` lists the commands (USAGE below).
 import fs from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
@@ -11,7 +11,9 @@ import { configCommand, presetCommand, reloadCommand, roleCommand, type Settings
 import { SettingsParseError, daemonPlanLine, defaultClaudeSettings, ensureLocalState, planBackupClean, planProject, planStatusLine, promptStorageSummary, readConfig, writeConfig, type PlannedChange } from './setup.ts';
 import { CLI_VERSION, UPDATE_QUESTION, updateCommand } from './update.ts';
 import { start, status, stop } from './daemonctl.ts';
-import { MIN_CLAUDE, doctor, installedClaudeVersion, versionAtLeast } from './doctor.ts';
+import { MIN_CLAUDE, MIN_NODE, doctor, installedClaudeVersion, versionAtLeast } from './doctor.ts';
+import { parseArgs } from './args.ts';
+import { onPath } from './onpath.ts';
 import { copyHelpersToHome, keyHelper, localTokenHelper, planApiSettings } from './apimode.ts';
 import { installPlan, installPlugin, uninstallPlugin, writeHomeMarketplace } from './marketplace.ts';
 import { migrateHome, realKeys } from './migrate.ts';
@@ -26,16 +28,41 @@ import { runSupervisor } from './supervise.ts';
 export { doctor, ladderBreakers, versionAtLeast } from './doctor.ts';
 export * from './setup.ts';
 
-function flags(argv: string[]): Record<string, string | boolean> {
-  const f: Record<string, string | boolean> = {};
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (!a.startsWith('--')) continue;
-    const next = argv[i + 1];
-    if (next !== undefined && !next.startsWith('--')) { f[a.slice(2)] = next; i++; } else f[a.slice(2)] = true;
-  }
-  return f;
-}
+export const USAGE = `usage: do-it-all-claude-code <command> [options]
+
+Getting started
+  setup [--mode api] [--yes]          install: settings, the plugin in Claude Code, and the daemon
+  doctor                              check the setup
+  status [--json]                     is routing on, and what the latest request is doing
+  start | stop                        start or stop the daemon (stop lasts until the next Claude Code session
+                                      while autoStart is on: config set autoStart off)
+
+Projects and policy
+  project enable | disable | status   worktree isolation in the current repository (answers the question
+                                      the first delegation there asks)
+  policy show | accept | revoke       the repository's .do-it-all-claude-code/policy.json
+
+Settings
+  config list | get | set | edit | history
+  preset show | edit [L0-L3]          the team for each level
+  role show | edit | reset <role>     the plugin's roles
+  reload                              have the daemon read changed settings files again
+  routing reset                       clear auto-release, so every level is delegated as configured again
+  update on | off | check             the opt-in update check
+
+API-key mode
+  mode [subscription | api | direct | proxy]   show or change the mode
+  key set [--key-stdin]   token rotate [--no-grace]   proxy allow-upstream <https origin> [--use] [--yes]
+
+Data
+  data export [--out <file>] [--since <date>] [--until <date>]
+  data purge (--before <date> | --all) [--yes]
+  uninstall [--keep-key] [--yes]
+
+  init [--mode api]                   the older, step-by-step setup (setup does the same in one go)
+  version | help
+
+Options: --name value or --name=value; -y is --yes, -h is --help.`;
 
 async function confirm(changes: PlannedChange[], yes: boolean): Promise<boolean> {
   if (!changes.length) return false;
@@ -119,9 +146,8 @@ async function init(f: Record<string, string | boolean>) {
     for (const r of g.refused) console.log(`role ${r.role}: your override does not hold against this template (${r.errors.map(e => `${e.path}: ${e.message}`).join('; ')}); the role uses the template's file until it is fixed. \`do-it-all-claude-code role edit ${r.role}\` fixes it.`);
   } catch (e) { console.error(`could not generate the plugin from ${templateDir}: ${(e as Error).message}`); process.exitCode = 1; return; }
   if (local.config.pluginTemplateDir !== templateDir) { local.config.pluginTemplateDir = templateDir; writeConfig(local.config); }
-  const token = local.token;
   const config = api ? await configureApi(local.config, api) : local.config;
-  console.log(`local state ready: daemon port ${config.daemonPort}, token ${token}, plugin ${pluginDir} (generated from ${templateDir})`);
+  console.log(`local state ready: daemon port ${config.daemonPort}, token in ${paths.token()}, plugin ${pluginDir} (generated from ${templateDir})`);
   console.log(`per-request budgets (provisional): ${Object.entries(config.budgetsUsd).map(([k, v]) => `${k} $${v}`).join(', ')}`);
   // decision 138: the holdout changes how some requests are handled, so init says so
   const ar = configuredAutoRelease(config);
@@ -186,8 +212,6 @@ async function init(f: Record<string, string | boolean>) {
   if (api) console.log('API-key mode: run `do-it-all-claude-code start` (daemon and proxy), then start new Claude Code sessions. `do-it-all-claude-code doctor` checks the setup.');
 }
 
-// node:sqlite and the built-in proxy support the egress code needs (distribution note).
-const MIN_NODE = [24, 5, 0] as const;
 
 /**
  * decision 192: the npm one-command install. `npx do-it-all-claude-code setup` (or `npm i -g` then `setup`).
@@ -268,14 +292,24 @@ async function setup(f: Record<string, string | boolean>) {
   if (f['no-start'] === true) console.log('Daemon not started (--no-start); it starts itself on the next Claude Code session, or run `do-it-all-claude-code start`.');
   else console.log(await start());
   console.log('\nSetup complete. Now run `claude` — then `/office demo` previews the team office.');
-  console.log('The daemon starts itself when a Claude Code session starts; turn that off with `do-it-all-claude-code config set autoStart off`.');
+  // npx runs the command without installing it, so `do-it-all-claude-code …` would not be found afterwards
+  const bin = onPath('do-it-all-claude-code') ? 'do-it-all-claude-code' : `npx -y do-it-all-claude-code@${CLI_VERSION}`;
+  if (bin !== 'do-it-all-claude-code') console.log(`The do-it-all-claude-code command is not on your PATH (setup ran through npx). Run the commands below as \`${bin} <command>\`, or install it with \`npm i -g do-it-all-claude-code@${CLI_VERSION}\`.`);
+  console.log(`The daemon starts itself when a Claude Code session starts; turn that off with \`${bin} config set autoStart off\`. \`${bin} doctor\` checks the setup.`);
   if (classicWindowsConsole(process.env)) console.log(`\n${WINDOWS_TERMINAL_HINT}`);   // decision 206
-  if (api) console.log('API-key mode: `do-it-all-claude-code doctor` checks the key and the proxy.');
+  if (api) console.log(`API-key mode: \`${bin} doctor\` checks the key and the proxy.`);
 }
 
 async function apiCommand(cmd: string, args: string[], f: Record<string, string | boolean>): Promise<number> {
   const d = apiDeps(f);
   if (cmd === 'mode') {
+    if (args[0] === undefined) {
+      const cfg = readConfig();
+      if (!cfg) { console.log('Not set up yet: run `do-it-all-claude-code setup` first.'); return 2; }
+      console.log(`mode: ${cfg.apiMode ? `api (${cfg.apiMode})` : 'subscription'}`);
+      console.log('change it with: do-it-all-claude-code mode <subscription|api|direct|proxy> [--yes]');
+      return 0;
+    }
     if (args[0] === 'subscription') return modeSubscription(f, d);
     if (args[0] === 'api') return modeApi(f, d);
     if (args[0] !== 'direct' && args[0] !== 'proxy') { console.log('usage: do-it-all-claude-code mode <subscription|api|direct|proxy> [--yes]'); return 2; }
@@ -292,23 +326,38 @@ async function routingResetCommand(): Promise<number> {
   const cfg = readConfig();
   let token = '';
   try { token = fs.readFileSync(paths.token(), 'utf8').trim(); } catch { /* below */ }
-  if (!cfg || !token) { console.log('Not set up yet: run `do-it-all-claude-code init` first.'); return 2; }
+  if (!cfg || !token) { console.log('Not set up yet: run `do-it-all-claude-code setup` first.'); return 2; }
   return routingReset({ port: cfg.daemonPort, token });
 }
 
-const [cmd, ...rest] = process.argv.slice(2);
-const f = flags(rest);
-const positional = rest.filter((a, i) => !a.startsWith('--') && !(i > 0 && rest[i - 1]!.startsWith('--') && f[rest[i - 1]!.slice(2)] === a));
+const parsed = parseArgs(process.argv.slice(2));
+const { cmd, flags: f, positional } = parsed;
 // realpath on both sides: an npm bin is a symlink (POSIX) whose path differs from the module's (review #7).
 const real = (p: string) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 const isMain = !!process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url));
-if (isMain) {
+const COMMANDS = new Set(['version', '--version', '-v', 'help', '--help', '-h', 'init', 'setup', 'start', 'stop', 'status', 'doctor', 'supervise', 'dashboard',
+  'routing', 'policy', 'uninstall', 'data', 'mode', 'token', 'key', 'proxy', 'update', 'project', 'config', 'preset', 'role', 'reload']);
+if (isMain && (cmd === undefined || cmd === 'help' || cmd === '--help' || cmd === '-h' || (f.help === true && cmd !== undefined && COMMANDS.has(cmd)))) {
+  console.log(USAGE);
+} else if (isMain && !COMMANDS.has(cmd!)) {
+  console.error(`unknown command: ${cmd}\n\n${USAGE}`);
+  process.exitCode = 2;
+} else if (isMain && parsed.errors.length) {
+  for (const e of parsed.errors) console.error(e);
+  process.exitCode = 2;
+} else if (isMain) {
+  for (const u of parsed.unknown) console.error(`note: ignoring unknown option ${u} (do-it-all-claude-code help lists the options)`);
   if (cmd === 'version' || cmd === '--version' || cmd === '-v') console.log(CLI_VERSION);
   else if (cmd === 'init') await init(f);
   else if (cmd === 'setup') await setup(f);   // decision 192: the one-command install
   else if (cmd === 'start') console.log(await start());
-  else if (cmd === 'stop') console.log(await stop());
-  else if (cmd === 'status') console.log(await status());
+  else if (cmd === 'stop') {
+    console.log(await stop());
+    // the next Claude Code session starts it again while autoStart is on (decision 192)
+    const after = readConfig();
+    if (after && after.autoStart !== 'off') console.log('note: the next Claude Code session starts the daemon again (autoStart is on). To keep it off: `do-it-all-claude-code config set autoStart off`.');
+  }
+  else if (cmd === 'status') console.log(await status({ json: f.json === true }));
   else if (cmd === 'doctor') {
     const checks = await doctor();
     for (const c of checks) console.log(`${c.ok ? 'ok  ' : c.blocking ? 'FAIL' : 'warn'} ${c.name.padEnd(36)} ${c.detail}`);
@@ -347,5 +396,6 @@ if (isMain) {
         : cmd === 'role' ? await roleCommand(positional[0], positional.slice(1), d) : await reloadCommand(d);
     } catch (e) { console.error((e as Error).message); process.exitCode = 1; }
   }
-  else console.log('usage: do-it-all-claude-code <version|setup [--mode api]|init [--mode api]|start|stop|status|doctor|routing reset|data export|data purge|uninstall [--keep-key]|project enable|disable|status|policy show|accept|revoke|mode subscription|api|direct|proxy|token rotate [--no-grace]|key set|proxy allow-upstream <origin>|update on|off|check|config list|get|set|edit|history|preset show|edit|role show|edit|reset <role>|reload>');
+  else if (cmd === 'routing') { console.error('usage: do-it-all-claude-code routing reset'); process.exitCode = 2; }
+  else if (cmd === 'data') { console.error('usage: do-it-all-claude-code data export [--out <file>] [--since <date>] [--until <date>] | data purge (--before <date> | --all) [--yes]'); process.exitCode = 2; }
 }

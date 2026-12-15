@@ -28,6 +28,27 @@ All notable changes to this project are documented here. This project adheres to
   1,600-line `guard.mjs` only for a router worker's call or when result lines wait for the lead: about 15 ms less
   per Read, Grep, Glob, Bash or edit call. The relay loads the guard only for SubagentStart.
 
+### Changed
+
+- **Clearer command line.** `--name=value` works as well as `--name value`; `-y` is `--yes` and `-h` is `--help`;
+  a flag that takes no value no longer swallows the next word (`--yes accept`); an unknown option is reported
+  instead of silently ignored, and a missing value or an unknown command is an error (exit 2). `help` lists the
+  commands by group, and `mode` with no argument shows the current mode.
+- **`setup` in every hint.** Messages that said "run do-it-all-claude-code init" now name `setup`, which does the
+  same in one go (`init` still works). `init` no longer prints the local token on screen, only where it is kept.
+- **After `npx … setup`.** When the command is not on PATH, setup says so and shows the commands in their
+  `npx do-it-all-claude-code@<version>` form. The not-set-up hints in a session pin the same version as
+  `/do-it-all-setup`.
+- **`status` is a summary.** The latest request, its cost against the budget and the team in a few lines;
+  `status --json` prints the whole view as before.
+- **`stop` says it lasts until the next session** while autoStart is on, and how to keep the daemon off.
+- **Guard refusals name the fix.** A command off the workers' Bash list is refused with the `bashAllow` entry to add
+  to the project's policy.json (never for a network, keychain or environment-dump command). The list itself is
+  unchanged.
+- **doctor** checks Node against 24.5 (as setup does), shows the needed Claude Code version when it is too old,
+  warns when the plugin is enabled from two marketplaces (every hook runs twice), and says whether your Claude Code
+  settings let workers' Bash commands run without asking.
+
 ## [0.6.0] — 2026-11-21
 
 ### Fixed

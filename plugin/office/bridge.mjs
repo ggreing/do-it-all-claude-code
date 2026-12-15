@@ -197,7 +197,7 @@ export async function runApply(opts, input, deps = {}) {
   const body = applyBody(input);
   if (!body) { out({ error: 'the office sent a change this helper does not send on' }); return; }
   const where = home ? readWhere(home) : null;
-  if (!home || !where) { out({ error: 'the router is not set up — run do-it-all-claude-code init' }); return; }
+  if (!home || !where) { out({ error: 'the router is not set up — run do-it-all-claude-code setup' }); return; }
   const a = await get(home, where, `/router/v1/office/settings?session_id=${encodeURIComponent(opts.session)}`, body);
   if (!a.ok) { out({ error: errorText(a) }); return; }
   out({ status: a.status, data: a.body && typeof a.body === 'object' ? a.body : null });

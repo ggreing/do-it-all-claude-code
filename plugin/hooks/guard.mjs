@@ -632,6 +632,20 @@ function entryMatches(words, entry) {
   }
   return true;
 }
+/**
+ * The bashAllow entry a user could add for a command that is off the list, as a ready-to-paste hint for the denial
+ * (the worker passes it to the lead, who passes it to the user). Nothing is added by the guard itself, and nothing is
+ * suggested for a network, keychain or environment-dump command, which a project policy should not widen.
+ */
+function policyHint(cmd0, words) {
+  const name = String(cmd0).toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._+-]*$/.test(name)) return '';
+  const lower = l => l.map(x => x.toLowerCase());
+  if (lower(NETWORK_COMMANDS).includes(name) || lower(KEYCHAIN_COMMANDS).includes(name) || lower(ENV_DUMP_COMMANDS).includes(name)) return '';
+  const sub = stripOuterQuotes(words[1] ?? '');
+  const entry = /^[a-z][a-z0-9:_-]*$/i.test(sub) ? `${name} ${sub}` : name;
+  return ` To allow it in this repository, add ${JSON.stringify(entry)} to "bashAllow" in ${POLICY_FILE.split(path.sep).join('/')} and run \`do-it-all-claude-code policy accept\`.`;
+}
 /** Is the command exactly one ROUTER_BASH_ALLOW_EXACT entry, word for word, with nothing after it? */
 function exactMatches(words, entry) {
   const ew = entry.split(/\s+/);
@@ -947,7 +961,7 @@ export function classifyBash(command, opts = {}) {
       // per-arg checks below still apply (to a script's arguments; the code form skips them, guarded by SECRET_VAR_RE).
     } else if (!(entry = allow.find(e => entryMatches(words, e))) && !ROUTER_BASH_ALLOW_EXACT.some(e => exactMatches(words, e))) {
       // decision 222: a version query only as written; "node -v -e …" is not one
-      return DENY_NOT_ALLOWED;
+      return DENY_NOT_ALLOWED + policyHint(cmd0, words);
     }
 
     const sub = stripOuterQuotes(words[1] || '').toLowerCase();

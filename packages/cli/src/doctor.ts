@@ -17,9 +17,14 @@ import { autoReleaseSummary, configuredAutoRelease, routingChecks } from './rout
 import { loadGuard, policyCheck, projectFolderCheck } from './policy.ts';
 import { legacyHomeCheck } from './migrate.ts';
 import { updateCheckLine } from './update.ts';
+import { duplicatePluginCheck, readClaudeSettings, workerPermissionsCheck } from './settingschecks.ts';
 
 export interface Check { name: string; ok: boolean; detail: string; blocking: boolean }
 
+/** The oldest Node the router runs on: node:sqlite and the built-in proxy support the egress code needs. setup, doctor and the published package's engines field (scripts/build-npm.mjs) all use 24.5. */
+export const MIN_NODE = [24, 5, 0] as const;
+/** The hooks (relay, guard) run under whatever Node Claude Code starts; they use neither node:sqlite nor the proxy, so 24 is enough. */
+export const MIN_HOOK_NODE = [24, 0, 0] as const;
 export const MIN_CLAUDE = [2, 1, 325] as const;   // decision 186: the team office (plugin/office, OFFICE_MIN_CLAUDE) needs 2.1.325 (earlier floors: per-call effort 2.1.292, hook onFailure 2.1.295)
 
 export function versionAtLeast(v: string, min: readonly number[]): boolean {
@@ -122,7 +127,7 @@ export function homeAccessCheck(home = routerHome(), platform: NodeJS.Platform =
     }
     const mode = fs.statSync(home).mode & 0o777;
     return { name: 'router home access', ok: (mode & 0o077) === 0, blocking: false,
-      detail: (mode & 0o077) === 0 ? 'mode 0700' : `mode 0${mode.toString(8)}: other users can read prompts; run do-it-all-claude-code init to fix` };
+      detail: (mode & 0o077) === 0 ? 'mode 0700' : `mode 0${mode.toString(8)}: other users can read prompts; run do-it-all-claude-code setup to fix` };
   } catch { return { name: 'router home access', ok: false, blocking: false, detail: 'could not read the permissions' }; }
 }
 
@@ -137,7 +142,7 @@ export function compareHookClient(c: HookClient, home: string, port: number): Ch
   const problems: string[] = [];
   if (c.routerHome && norm(c.routerHome) !== norm(home)) problems.push(`hooks use router home ${c.routerHome}, the CLI uses ${home} (set the same DO_IT_ALL_CLAUDE_CODE_HOME for both, or neither)`);
   if (c.port && c.port !== port) problems.push(`hooks use port ${c.port}, the daemon listens on ${port}`);
-  if (c.nodeVersion && Number(c.nodeVersion.replace(/^v/, '').split('.')[0]) < 24) problems.push(`hooks run node ${c.nodeVersion} (${c.node ?? '?'}); need >= 24`);
+  if (c.nodeVersion && !versionAtLeast(c.nodeVersion, MIN_HOOK_NODE)) problems.push(`hooks run node ${c.nodeVersion} (${c.node ?? '?'}); need >= ${MIN_HOOK_NODE[0]}`);
   return { name: 'hooks seen from Claude Code', ok: problems.length === 0, blocking: false,
     detail: problems.join('; ') || `last session ${c.seenAt ?? '?'}: node ${c.nodeVersion ?? '?'}, same home and port` };
 }
@@ -323,9 +328,9 @@ export async function apiChecks(i: ApiCheckInput): Promise<Check[]> {
  */
 export function effectivePluginCheck(cfg: CliConfig): Check {
   const name = 'plugin';
-  if (!cfg.pluginTemplateDir) return { name, ok: true, blocking: false, detail: `${cfg.pluginDir ?? 'not set'} (as shipped); run do-it-all-claude-code init again to use role edits` };
+  if (!cfg.pluginTemplateDir) return { name, ok: true, blocking: false, detail: `${cfg.pluginDir ?? 'not set'} (as shipped); run do-it-all-claude-code setup again to use role edits` };
   const dir = cfg.pluginDir ?? '';
-  if (!fs.existsSync(path.join(dir, '.claude-plugin', 'plugin.json'))) return { name, ok: false, blocking: true, detail: `${dir} is missing: run do-it-all-claude-code init (or start: the daemon generates it)` };
+  if (!fs.existsSync(path.join(dir, '.claude-plugin', 'plugin.json'))) return { name, ok: false, blocking: true, detail: `${dir} is missing: run do-it-all-claude-code setup (or start: the daemon generates it)` };
   const problems = pluginRoleProblems(dir);
   if (problems.length) return { name, ok: false, blocking: true, detail: `${problems.map(p => `${p.role}: ${p.errors.map(e => `${e.path}: ${e.message}`).join('; ')}`).join(' | ')}: run do-it-all-claude-code reload (it regenerates the files)` };
   let stamp: { templateHash?: string } = {};
@@ -409,11 +414,13 @@ export function homeAppCheck(mode: LayoutMode, present: boolean): Check | null {
 export async function doctor(env: NodeJS.ProcessEnv = process.env): Promise<Check[]> {
   const checks: Check[] = [];
   const node = process.versions.node;
-  checks.push({ name: 'node', ok: Number(node.split('.')[0]) >= 24, blocking: true, detail: node });
+  const nodeOk = versionAtLeast(node, MIN_NODE);
+  checks.push({ name: 'node', ok: nodeOk, blocking: true, detail: nodeOk ? node : `${node} (need >= ${MIN_NODE.join('.')})` });
   const claude = installedClaudeVersion();
-  checks.push({ name: 'claude code', ok: versionAtLeast(claude, MIN_CLAUDE), blocking: true, detail: claude || 'not found' + ` (need >= ${MIN_CLAUDE.join('.')})` });
+  const claudeOk = versionAtLeast(claude, MIN_CLAUDE);
+  checks.push({ name: 'claude code', ok: claudeOk, blocking: true, detail: claudeOk ? claude : `${claude || 'not found'} (need >= ${MIN_CLAUDE.join('.')})` });
   const cfg = readConfig();
-  checks.push({ name: 'init', ok: !!cfg && fs.existsSync(paths.token()), blocking: true, detail: cfg ? `port ${cfg.daemonPort}` : 'run do-it-all-claude-code init' });
+  checks.push({ name: 'setup', ok: !!cfg && fs.existsSync(paths.token()), blocking: true, detail: cfg ? `port ${cfg.daemonPort}` : 'run do-it-all-claude-code setup' });
   const homeApp = homeAppCheck(resolveLayout(import.meta.url).mode, !!resolveHomeApp(routerHome()));   // decision 192
   if (homeApp) checks.push(homeApp);
   const previous = legacyHomeCheck(env);   // decision 161
@@ -463,6 +470,11 @@ export async function doctor(env: NodeJS.ProcessEnv = process.env): Promise<Chec
   // decision 142: a settings backup made before it may hold a credential in plain text
   const held = backupCredentials(defaultClaudeSettings());
   if (held.length) checks.push({ name: 'settings backup', ok: false, blocking: false, detail: `${backupFile(defaultClaudeSettings())} holds ${held.join(', ')} in plain text: run do-it-all-claude-code init, which offers to remove it` });
+  // Claude Code's own settings: the plugin enabled from two marketplaces, and whether workers' Bash is allowed
+  const claudeSettings = readClaudeSettings(defaultClaudeSettings(env), process.cwd());
+  const twice = duplicatePluginCheck(claudeSettings);
+  if (twice) checks.push(twice);
+  if (cfg) checks.push(workerPermissionsCheck(claudeSettings));
   const access = homeAccessCheck();
   if (access) checks.push(access);
   checks.push(...ladderBreakers(env));

@@ -380,3 +380,12 @@ test('a daemon error spools a MASKED copy of the event', async () => {
     assert.ok(!fs.readFileSync(path.join(home, 'spool', files[0]!), 'utf8').includes('SECRETSECRET'), 'secret masked in spool');
   } finally { server.close(); fs.rmSync(home, { recursive: true, force: true }); }
 });
+
+test('the not-set-up hints pin the setup command to the plugin\'s own version, as /do-it-all-setup does', () => {
+  const pluginJson = new URL('../../../plugin/.claude-plugin/plugin.json', import.meta.url);
+  const version = (JSON.parse(fs.readFileSync(pluginJson, 'utf8')) as { version: string }).version;
+  assert.equal((relayMod as unknown as { setupCommand(): string }).setupCommand(), `npx -y do-it-all-claude-code@${version} setup`);
+  // no manifest next to the hooks: the unpinned form
+  const missing = new URL('./no-such-dir/plugin.json', import.meta.url);
+  assert.equal((relayMod as unknown as { setupCommand(u: URL): string }).setupCommand(missing), 'npx -y do-it-all-claude-code setup');
+});

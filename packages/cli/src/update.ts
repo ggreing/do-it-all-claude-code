@@ -35,7 +35,7 @@ export async function updateCommand(sub: string | undefined, d: UpdateDeps): Pro
   const current = d.current ?? CLI_VERSION;
   if (sub === 'on' || sub === 'off') {
     const cfg = readConfig();
-    if (!cfg) { d.out('Not set up yet: run do-it-all-claude-code init first.'); return 2; }
+    if (!cfg) { d.out('Not set up yet: run do-it-all-claude-code setup first.'); return 2; }
     cfg.updateCheck = sub;
     writeConfig(cfg);
     d.out(sub === 'on'

@@ -13,6 +13,7 @@ import { portOwner } from './portowner.ts';
 import { isFree, readConfig } from './setup.ts';
 import { proxyHealth, readSuperviseStatus, superviseFiles } from './supervise.ts';
 import { updateStatusLine } from './update.ts';
+import { summarizeStatus } from './statusview.ts';
 
 const pidFile = () => path.join(routerHome(), 'daemon.pid');
 const startLock = () => path.join(routerHome(), 'daemon.start.lock');
@@ -84,7 +85,7 @@ const readToken = (): string => { try { return fs.readFileSync(paths.token(), 'u
 /** What to tell the user when the daemon's port is held by something that is not the daemon. */
 export const otherOnPort = (port: number): string =>
   `port ${port} is answered by a program that does not hold this router's token: another program or another user's process took the port, `
-  + 'or a daemon of an older version is still running. Nothing was sent to it. Stop it, or pick a new port with `do-it-all-claude-code init --new-port`.';
+  + 'or a daemon of an older version is still running. Nothing was sent to it. Stop it, or pick a new port with `do-it-all-claude-code setup --new-port`.';
 
 export async function health(port: number, timeoutMs = 800): Promise<{ ok: boolean; version?: string } | null> {
   const r = await localRequest(port, 'GET', '/router/v1/health', { timeoutMs });
@@ -205,7 +206,7 @@ export async function start(): Promise<string> {
     const old = legacyRouterHome();
     const named = (v: string | undefined) => !!v && path.isAbsolute(v);
     return fs.existsSync(path.join(old, 'config.json')) && (named(process.env.AGENTIC_ROUTER_HOME) || !named(process.env.DO_IT_ALL_CLAUDE_CODE_HOME))
-      ? `not initialised under the new name: run \`do-it-all-claude-code init\`, which moves ${old}` : 'not initialised: run `do-it-all-claude-code init` first';
+      ? `not set up under the new name: run \`do-it-all-claude-code setup\`, which moves ${old}` : 'not set up yet: run `do-it-all-claude-code setup` first';
   }
   const sup = runningSupervisor();
   if (sup) return `already running (supervisor pid ${sup}, daemon on 127.0.0.1:${cfg.daemonPort}${cfg.apiMode === 'proxy' ? `, proxy on 127.0.0.1:${cfg.proxyPort}` : ''})`;
@@ -221,7 +222,7 @@ export async function start(): Promise<string> {
   try {
     if (!await isFree(cfg.daemonPort)) {
       const owner = await portOwner(cfg.daemonPort);          // decision 156 (c): a hint only, never a check
-      return `port ${cfg.daemonPort} is in use by another program${owner ? ` (${owner})` : ''}. Pick a new port with \`do-it-all-claude-code init --new-port\`, then start again.`;
+      return `port ${cfg.daemonPort} is in use by another program${owner ? ` (${owner})` : ''}. Pick a new port with \`do-it-all-claude-code setup --new-port\`, then start again.`;
     }
     const proxy = cfg.apiMode === 'proxy' && cfg.proxyPort ? cfg.proxyPort : undefined;
     if (proxy && !await isFree(proxy)) return `proxy port ${proxy} is in use by another program`;
@@ -312,9 +313,10 @@ async function stopDaemonOnly(): Promise<string> {
   return `stopped (forced, pid ${pid})`;
 }
 
-export async function status(): Promise<string> {
+/** `status`: a short summary; `status --json` adds the daemon's whole status view, as before. */
+export async function status(opts: { json?: boolean } = {}): Promise<string> {
   const cfg = readConfig();
-  if (!cfg) return 'not initialised';
+  if (!cfg) return 'not set up yet: run `do-it-all-claude-code setup` first';
   const token = readToken();
   const h = await daemonIdentity(cfg.daemonPort, token);
   if (h.who !== 'ours') {
@@ -324,7 +326,10 @@ export async function status(): Promise<string> {
   let detail = '';
   try {
     const r = await daemonRequest(cfg.daemonPort, 'GET', '/router/v1/status', { token, timeoutMs: 1500 });
-    if (r && r.status === 200) detail = '\n' + JSON.stringify(JSON.parse(r.body), null, 2);
+    if (r && r.status === 200) {
+      const view: unknown = JSON.parse(r.body);
+      detail = opts.json ? '\n' + JSON.stringify(view, null, 2) : '\n' + [...summarizeStatus(view), '(do-it-all-claude-code status --json prints everything)'].join('\n');
+    }
   } catch { /* status endpoint optional */ }
   const lines = [`Router ON (127.0.0.1:${cfg.daemonPort}, version ${h.version ?? '?'})`];
   const sup = readSuperviseStatus();
