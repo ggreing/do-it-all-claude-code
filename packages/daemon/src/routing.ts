@@ -62,9 +62,33 @@ const emptyArms = (): Arms => ({ delegated: arm0(), direct: arm0(), probe: arm0(
 const pairOf = (a: Arms, released: boolean): { delegated: Arm; direct: Arm } => (released ? { delegated: a.probe, direct: a.releasedDirect } : { delegated: a.delegated, direct: a.direct });
 const key = (leadClass: string, level: Level) => `${leadClass}|${level}`;
 
+// The status, the statusline and every open office panel (each 1.2 s) ask for the arms, and computing them parses
+// every record of the 60-day window. They change only when the ledger does, so the last answer is kept per ledger
+// and reused while nothing was written (this connection's total_changes(), another process's writes by
+// data_version) and the window start is in the same minute. Callers only read the arms.
+interface ArmsCache { key: string; rule: typeof RELEASE_RULE; arms: Map<string, Arms> }
+const armsCache = new WeakMap<Ledger, ArmsCache>();
+function ledgerVersion(ledger: Ledger): string {
+  try {
+    const c = ledger.db.prepare('SELECT total_changes() AS c').get() as { c: number | bigint };
+    const d = ledger.db.prepare('PRAGMA data_version').get() as { data_version: number | bigint };
+    return `${c.c}:${d.data_version}`;
+  } catch { return ''; }
+}
+
 /** The arms of every (lead class, level), from the records of the rule's window; each arm holds its latest requests. */
 export function releaseArms(ledger: Ledger, nowIso: string, rule: typeof RELEASE_RULE = RELEASE_RULE): Map<string, Arms> {
-  const since = new Date(Date.parse(nowIso) - rule.windowDays * 86_400_000).toISOString();
+  const sinceMs = Date.parse(nowIso) - rule.windowDays * 86_400_000;
+  const version = ledgerVersion(ledger);
+  const cacheKey = version && `${version}|${Math.floor(sinceMs / 60_000)}`;
+  const hit = armsCache.get(ledger);
+  if (cacheKey && hit && hit.key === cacheKey && hit.rule === rule) return hit.arms;
+  const arms = computeReleaseArms(ledger, new Date(sinceMs).toISOString(), rule);
+  if (cacheKey) armsCache.set(ledger, { key: cacheKey, rule, arms });
+  return arms;
+}
+
+function computeReleaseArms(ledger: Ledger, since: string, rule: typeof RELEASE_RULE): Map<string, Arms> {
   const rows = ledger.db.prepare('SELECT total_usd, acceptance, record FROM request_records WHERE closed_at >= ? ORDER BY closed_at DESC, rowid DESC').all(since) as Array<Record<string, unknown>>;
   const out = new Map<string, Arms>();
   for (const r of rows) {
