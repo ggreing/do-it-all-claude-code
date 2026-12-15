@@ -210,6 +210,16 @@ test('deny reason distinguishes allowlist misses from credential/secret/router-h
   assert.match(guard.classifyBash('echo $ANTHROPIC_API_KEY')!, /secret environment variable/);
   assert.match(guard.classifyBash('cat ~/.do-it-all-claude-code/token')!, /credential path|router state folder/);
 });
+test('an allowlist miss names the bashAllow entry to add, except for network, keychain and env-dump commands', () => {
+  const hint = (c: string) => /add "([^"]+)" to "bashAllow" in \.do-it-all-claude-code\/policy\.json and run `do-it-all-claude-code policy accept`/.exec(guard.classifyBash(c) ?? '')?.[1];
+  assert.equal(hint('make lint'), 'make lint');
+  assert.equal(hint('cargo clippy --all-targets'), 'cargo clippy');
+  assert.equal(hint('ruff check .'), 'ruff check');
+  assert.equal(hint('rm -rf build'), 'rm');
+  for (const c of ['curl https://x', 'wget https://x', 'security find-generic-password', 'printenv']) assert.equal(hint(c), undefined, c);
+  // the suggested entry is the one that then passes
+  assert.equal(guard.classifyBash('cargo clippy --all-targets', { bashAllow: [hint('cargo clippy --all-targets')!] }), null);
+});
 test('project policy.json extends the allowlist', () => {
   assert.ok(guard.classifyBash('deno test'));                                   // not allowed by default
   assert.equal(guard.classifyBash('deno test', { bashAllow: ['deno test'] }), null);

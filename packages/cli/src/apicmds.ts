@@ -134,7 +134,7 @@ export async function configureApi(config: CliConfig, d: Pick<ApiDeps, 'out'>): 
 /** `mode direct|proxy`: swaps the helper and the base URL in Claude Code's settings (confirmed), then config. */
 export async function setMode(mode: ApiMode, f: Record<string, string | boolean>, d: ApiDeps): Promise<number> {
   const cfg = readConfig();
-  if (!cfg?.apiMode || !cfg.proxyPort) { d.out('API-key mode is not set up: run do-it-all-claude-code init --mode api first'); return 2; }
+  if (!cfg?.apiMode || !cfg.proxyPort) { d.out('API-key mode is not set up: run do-it-all-claude-code setup --mode api first'); return 2; }
   if (mode === 'direct') {
     const s = await d.vault.status();
     if (s !== 'present') { d.out(`direct mode reads the key from the keychain, but: ${s === 'not_found' ? 'no key is stored (do-it-all-claude-code key set)' : vaultHelp[s] ?? s}`); return 2; }
@@ -159,7 +159,7 @@ export async function setMode(mode: ApiMode, f: Record<string, string | boolean>
  */
 export async function modeSubscription(f: Record<string, string | boolean>, d: ApiDeps): Promise<number> {
   const cfg = readConfig();
-  if (!cfg) { d.out('Not set up yet: run do-it-all-claude-code init first.'); return 2; }
+  if (!cfg) { d.out('Not set up yet: run do-it-all-claude-code setup first.'); return 2; }
   const change = planSubscriptionSettings(d.settingsFile);
   if (!cfg.apiMode && !change) { d.out('Already in subscription mode: nothing to change.'); return 0; }
   if (change && !await d.confirm([change], f.yes === true)) { d.out('nothing changed'); return 1; }
@@ -179,7 +179,7 @@ export async function modeSubscription(f: Record<string, string | boolean>, d: A
  */
 export async function modeApi(f: Record<string, string | boolean>, d: ApiDeps): Promise<number> {
   const cfg = readConfig();
-  if (!cfg?.proxyPort || !fs.existsSync(proxyTokenFile())) { d.out('API-key mode is not set up: run do-it-all-claude-code init --mode api first'); return 2; }
+  if (!cfg?.proxyPort || !fs.existsSync(proxyTokenFile())) { d.out('API-key mode is not set up: run do-it-all-claude-code setup --mode api first'); return 2; }
   const status = await d.vault.status();
   if (status !== 'present') { d.out(`API-key mode needs the key in the keychain, but: ${status === 'not_found' ? 'no key is stored (do-it-all-claude-code key set)' : vaultHelp[status] ?? status}`); return 2; }
   const login = await loginStep(f, d, 'do-it-all-claude-code mode api');
@@ -202,7 +202,7 @@ export async function modeApi(f: Record<string, string | boolean>, d: ApiDeps): 
  */
 export function tokenRotate(d: Pick<ApiDeps, 'out'>, opts: { grace?: boolean } = {}): number {
   const cfg = readConfig();
-  if (!cfg?.apiMode) { d.out('API-key mode is not set up: run do-it-all-claude-code init --mode api first'); return 2; }
+  if (!cfg?.apiMode) { d.out('API-key mode is not set up: run do-it-all-claude-code setup --mode api first'); return 2; }
   const grace = opts.grace !== false;
   writeRotationMeta(proxyTokenFile(), Date.now(), grace);
   writeTokenFile(proxyTokenFile(), newToken());
@@ -229,7 +229,7 @@ export async function allowUpstream(origin: string | undefined, f: Record<string
   let normalized: string;
   try { normalized = checkUpstream(origin, [origin]).url.origin; } catch (e) { d.out(String((e as Error).message)); return 2; }
   const cfg = readConfig();
-  if (!cfg) { d.out('not initialised: run do-it-all-claude-code init first'); return 2; }
+  if (!cfg) { d.out('not set up yet: run do-it-all-claude-code setup first'); return 2; }
   const allowed = [...new Set([...(cfg.proxy?.allowedUpstreams ?? []), normalized])];
   const use = f.use === true;
   const change: PlannedChange = {

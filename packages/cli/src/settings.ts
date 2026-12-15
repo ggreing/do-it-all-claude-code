@@ -85,7 +85,7 @@ export function daemonTransport(port: number, token: string): SettingsTransport 
 /** The daemon when it answers as ours; the files when nothing runs; refused when the daemon runs but does not answer. */
 export async function settingsTransport(): Promise<SettingsTransport> {
   const cfg = readConfig();
-  if (!cfg) throw new Error('not set up yet: run `do-it-all-claude-code init` first');
+  if (!cfg) throw new Error('not set up yet: run `do-it-all-claude-code setup` first');
   let token = '';
   try { token = fs.readFileSync(paths.token(), 'utf8').trim(); } catch { /* below */ }
   const id = await daemonIdentity(cfg.daemonPort, token);
@@ -280,7 +280,7 @@ export async function roleCommand(sub: string | undefined, args: string[], d: Se
     d.out(item.text.trimEnd());
     return 0;
   }
-  if (!v.editable) { d.out('Role edits need the generated plugin: run `do-it-all-claude-code init` again (it points Claude Code at <home>/plugin; your current setup keeps working until then).'); return 1; }
+  if (!v.editable) { d.out('Role edits need the generated plugin: run `do-it-all-claude-code setup` again (it points Claude Code at <home>/plugin; your current setup keeps working until then).'); return 1; }
   d.out(`Locked: name, x-router.role, disallowedTools, isolation. tools: ${TOOLS_RULE}. verify commands run as you.`);
   return editLoop(d, item.text, '.md', text => t.write('role', { role, text, revision: item.revision }), t);
 }

@@ -67,6 +67,17 @@ function realAutoStart(home) {
  * marker is written OUTSIDE the router home — in Claude Code's plugin-data folder when it is set, else an OS temp
  * dir — so a machine that never installed does not get a `~/.do-it-all-claude-code` folder from this hint alone.
  */
+/**
+ * The terminal setup command, pinned to this plugin's own version (as `/do-it-all-setup` is), so the hint fetches the
+ * engine that matches the installed plugin rather than whatever is newest. Read only on the not-set-up path.
+ */
+export function setupCommand(pluginJson = new URL('../.claude-plugin/plugin.json', import.meta.url)) {
+  try {
+    const v = JSON.parse(fs.readFileSync(pluginJson, 'utf8')).version;
+    if (typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v)) return `npx -y do-it-all-claude-code@${v} setup`;
+  } catch { /* no manifest next to the hooks: the unpinned form below */ }
+  return 'npx -y do-it-all-claude-code setup';
+}
 export function hintMarkerDir() { return process.env.CLAUDE_PLUGIN_DATA || os.tmpdir(); }
 function setupHintOutput(hintDir) {
   try {
@@ -76,7 +87,7 @@ function setupHintOutput(hintDir) {
     fs.writeFileSync(marker, new Date().toISOString());
   } catch { /* cannot dedupe: it is only shown while there is no config, which setup fixes */ }
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext:
-    'Do It All Claude Code is installed but not set up yet — the router is not running. Run `/do-it-all-setup` in this session, or `npx -y do-it-all-claude-code setup` in a terminal, then start a new session.' } });
+    `Do It All Claude Code is installed but not set up yet — the router is not running. Run \`/do-it-all-setup\` in this session, or \`${setupCommand()}\` in a terminal, then start a new session.` } });
 }
 
 // ---------------------------------------------------------------- router off: refuse team workers early
@@ -95,7 +106,7 @@ function denyAgent(reason) {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
 }
 const ROUTER_OFF_WORKER = 'The router is not running, so this Do It All Claude Code worker cannot be routed or checked. Make the change yourself, or start the router (`do-it-all-claude-code start`, or start a new Claude Code session, which starts it) and delegate again.';
-const NOT_SET_UP_WORKER = 'Do It All Claude Code is not set up yet, so this worker cannot be routed. Make the change yourself, or run `/do-it-all-setup` (or `npx -y do-it-all-claude-code setup`) and delegate again.';
+const notSetUpWorker = () => `Do It All Claude Code is not set up yet, so this worker cannot be routed. Make the change yourself, or run \`/do-it-all-setup\` (or \`${setupCommand()}\`) and delegate again.`;
 /** SessionStart note when the router is installed but not answering (Claude Code still works). */
 function routerOffSessionStart() {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext:
@@ -387,7 +398,7 @@ export async function relay(raw, { home = routerHome(), write = s => process.std
   if (!port || !token) {
     // D5 (decision 100): before `init`/`setup` (no config/token) there is nothing to replay to — pass, don't
     // spool. A team worker is refused (not set up); at SessionStart, point the user at setup once (decision 192).
-    if (workerAgentPre) { write(denyAgent(NOT_SET_UP_WORKER)); return; }
+    if (workerAgentPre) { write(denyAgent(notSetUpWorker())); return; }
     write(eventName === 'SessionStart' ? setupHintOutput(hintDir) : fallbackOutput(EVENT));
     return;
   }

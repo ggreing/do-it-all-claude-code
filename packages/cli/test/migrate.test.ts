@@ -482,7 +482,7 @@ test('decision 161: init stops without changing anything when the source or the 
   fresh();
   // doctor says what to do while it is left
   t = previousInstall();
-  assert.match(legacyHomeCheck({ AGENTIC_ROUTER_HOME: t.oldHome }, undefined, t.newHome)!.detail, /not moved yet: run do-it-all-claude-code init/);
+  assert.match(legacyHomeCheck({ AGENTIC_ROUTER_HOME: t.oldHome }, undefined, t.newHome)!.detail, /not moved yet: run do-it-all-claude-code setup/);
   // a home set by the new variable alone (a test or a script) never takes the default old home
   const user = path.join(tmp, 'user');
   fs.mkdirSync(path.join(user, '.agentic-router'), { recursive: true });

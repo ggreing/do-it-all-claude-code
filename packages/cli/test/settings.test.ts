@@ -129,7 +129,7 @@ test('decision 168: an install from before keeps working: roles are shown from t
   assert.match(show.text(), /name: tester/);
   const edit = deps([t => t]);
   assert.equal(await roleCommand('edit', ['tester'], edit.d), 1);
-  assert.match(edit.text(), /run `do-it-all-claude-code init` again/);
+  assert.match(edit.text(), /run `do-it-all-claude-code setup` again/);
   assert.equal(edit.opened.length, 0, 'the editor is not opened');
 });
 
@@ -160,7 +160,7 @@ test('decision 168: doctor checks the effective plugin (generated, current, floo
   assert.match(c.detail, /reviewer: tools: WebSearch is never allowed/);
   // an install from before
   c = effectivePluginCheck({ ...readConfig()!, pluginTemplateDir: undefined, pluginDir: PLUGIN });
-  assert.match(c.detail, /as shipped\); run do-it-all-claude-code init again to use role edits/);
+  assert.match(c.detail, /as shipped\); run do-it-all-claude-code setup again to use role edits/);
   // the status line init writes now points into the home: still the router's (and never wrapped)
   assert.equal(isRouterStatusLine(`node "${path.join(effectivePluginDir(home), 'statusline.mjs')}"`), true);
 });
@@ -241,7 +241,7 @@ test('decision 168: role reset without the generated plugin (install from before
   const r = deps();
   assert.equal(await roleCommand('reset', ['coder'], r.d), 1);
   assert.match(r.text(), /Not saved; nothing was changed/);
-  assert.match(r.text(), /run do-it-all-claude-code init again/);
+  assert.match(r.text(), /run do-it-all-claude-code setup again/);
 });
 
 test('decision 186: pluginValidateCheck passes only when the validator ends with "Validation passed"; skipped when claude is absent', async () => {

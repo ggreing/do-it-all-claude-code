@@ -70,7 +70,7 @@ export function loadSettings(configFile: string, warnings: string[] = []): Proxy
   }
   const p = raw.proxy && typeof raw.proxy === 'object' && !Array.isArray(raw.proxy) ? raw.proxy as Record<string, unknown> : {};
   const port = raw.proxyPort;
-  if (!Number.isInteger(port) || (port as number) <= 0 || (port as number) > 65535) throw new ConfigError('config.proxyPort must be a port number (run do-it-all-claude-code init --mode api)');
+  if (!Number.isInteger(port) || (port as number) <= 0 || (port as number) > 65535) throw new ConfigError('config.proxyPort must be a port number (run do-it-all-claude-code setup --mode api)');
   const allowed = Array.isArray(p.allowedUpstreams) ? p.allowedUpstreams.filter((x): x is string => typeof x === 'string') : [];
   // B1: the settings loader never honours a test-upstream environment switch in production. Tests inject a
   // loopback http upstream by constructing ProxySettings with checkUpstream('', [], 'http://127.0.0.1:<port>').

@@ -99,11 +99,11 @@ export async function main(env = process.env) {
   const home = routerHome(env);
   let token;
   try { token = fs.readFileSync(path.join(home, 'proxy-token'), 'utf8').trim(); } catch { /* below */ }
-  if (!token) return fail('no local proxy token (run do-it-all-claude-code init --mode api)');
+  if (!token) return fail('no local proxy token (run do-it-all-claude-code setup --mode api)');
   let cfg = {};
   try { cfg = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')); } catch { /* below */ }
   const port = cfg && Number.isInteger(cfg.proxyPort) ? cfg.proxyPort : 0;
-  if (!(port > 0 && port < 65536)) return fail('no proxy port in config.json (run do-it-all-claude-code init --mode api)');
+  if (!(port > 0 && port < 65536)) return fail('no proxy port in config.json (run do-it-all-claude-code setup --mode api)');
   const tls = !!(cfg.proxy && cfg.proxy.tls === true);
   // The session that runs this helper sends its requests to its ANTHROPIC_BASE_URL, which may be older than the
   // config (a port or TLS change since it started). The proof below checks the port in config.json, so the session's

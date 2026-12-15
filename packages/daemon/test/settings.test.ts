@@ -96,7 +96,7 @@ test('decision 168: an install from before (no templates recorded) keeps working
     assert.equal(v.roles.editable, false);
     const r = await post(d, '/router/v1/role', { role: 'coder', reset: true });
     assert.equal(r.status, 409);
-    assert.match(JSON.stringify(r.body), /run do-it-all-claude-code init again/);
+    assert.match(JSON.stringify(r.body), /run do-it-all-claude-code setup again/);
   } finally { await d.close(); rmrf(home); }
 });
 
