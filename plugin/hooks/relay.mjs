@@ -14,8 +14,9 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-// decision 142: a project's verifyEnv names count only once the user accepted its policy (importing does not run the guard)
-import { acceptedVerifyEnvNames } from './guard.mjs';
+// decision 142: a project's verifyEnv names count only once the user accepted its policy. guard.mjs is loaded only
+// for SubagentStart, the one event that needs it, so the other events do not pay for parsing it.
+const acceptedVerifyEnvNames = async () => { try { return (await import('./guard.mjs')).acceptedVerifyEnvNames(); } catch { return []; } };
 // decision 156: the token is a shared secret, never sent; every call to the daemon is sealed with it
 import { sealedCall } from './seal.mjs';
 
@@ -159,7 +160,7 @@ export const VERIFY_ENV_PASSTHROUGH = [
 const SECRET_NAME_RE = /KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL/i;
 
 /** { name: value } for the allowed verify env vars present in this process, excluding secret-looking names. */
-export function buildVerifyEnv(env = process.env, extraNames = acceptedVerifyEnvNames()) {
+export function buildVerifyEnv(env = process.env, extraNames = []) {
   const out = {};
   for (const name of [...VERIFY_ENV_PASSTHROUGH, ...extraNames]) {
     if (name === 'NODE_OPTIONS' || SECRET_NAME_RE.test(name)) continue;
@@ -394,7 +395,7 @@ export async function relay(raw, { home = routerHome(), write = s => process.std
   // Augment the body for three events (the daemon reads these from the raw input; spool keeps them too).
   if (isRecord(input)) {
     if (EVENT === 'SessionStart') input.routerClient = routerClientInfo(home, port);   // D2: doctor/status compare
-    else if (EVENT === 'SubagentStart') input.verifyEnv = buildVerifyEnv();            // D4: verify env passthrough
+    else if (EVENT === 'SubagentStart') input.verifyEnv = buildVerifyEnv(process.env, await acceptedVerifyEnvNames());   // D4: verify env passthrough
     else if (eventName === 'UserPromptSubmit' && !input.agent_id) {                    // decision 218: the lead model of a -p run
       const model = launchModel();
       if (model) input.routerLaunchModel = model;

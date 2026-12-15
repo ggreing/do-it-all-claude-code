@@ -329,6 +329,8 @@ CREATE TABLE IF NOT EXISTS events (
   payload     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS events_by_session ON events(session_id, id);
+-- userPromptCount / promptEvents look events up by request on every Agent dispatch; without this they scan the table.
+CREATE INDEX IF NOT EXISTS events_by_request ON events(request_id, type, id);
 
 CREATE TABLE IF NOT EXISTS signals (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -73,6 +73,27 @@ test('arms: who is in them, who is left out, and only the latest requests of the
   l.close();
 });
 
+test('arms are reused while the ledger is unchanged and read again after any write', () => {
+  const l = new Ledger(':memory:');
+  many(l, 3, { usd: 0.3 });
+  const first = releaseArms(l, NOW);
+  assert.equal(releaseArms(l, NOW), first, 'nothing written: the same answer, not a new read');
+  seed(l, { usd: 0.3 });
+  const second = releaseArms(l, NOW);
+  assert.notEqual(second, first);
+  assert.equal(second.get('other|L2')!.delegated.n, 4);
+  // an acceptance that changes later (an UPDATE, no new row) is seen too
+  l.db.prepare(`UPDATE request_records SET acceptance = 'not_accepted'`).run();
+  assert.equal(releaseArms(l, NOW).get('other|L2')!.delegated.accepted, 0);
+  // the window still moves: 61 days on, none of these count
+  assert.equal(releaseArms(l, new Date(Date.parse(NOW) + 61 * 86_400_000).toISOString()).size, 0);
+  // another ledger never gets this one's answer
+  const other = new Ledger(':memory:');
+  assert.equal(releaseArms(other, NOW).size, 0);
+  other.close();
+  l.close();
+});
+
 test('the view and the rule: observe shows what it would do, on applies it, off does nothing', () => {
   const l = new Ledger(':memory:');
   many(l, 30, { usd: 0.4 });

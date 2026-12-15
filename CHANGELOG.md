@@ -15,6 +15,19 @@ All notable changes to this project are documented here. This project adheres to
   writer runs at the same time. The router also widens the scope of a hard request's source coder to the whole
   repository on a one-coder team when no other writer is running; writers sent together keep their disjoint scopes.
 
+### Performance
+
+- **Tree scans compile each glob once.** The work-tree scan at a subagent's start and stop matched every file
+  against ~30 globs and built a new RegExp for each match; a 20k-file tree spent about 2 s there with the daemon's
+  event loop blocked. Matchers are now built once per glob (about 11x faster on that loop), with the same answers.
+- **Routing view cached between writes.** The status, the statusline and each open office panel (every 1.2 s)
+  re-read and parsed every request record of the 60-day window. The arms are now reused until the ledger changes.
+- **Index for events by request.** The prompt count read at every Agent dispatch scanned the whole events table;
+  it now uses an index on (request_id, type, id).
+- **The main session's tool calls skip loading the guard.** A small `guard-entry.mjs` runs first and loads the
+  1,600-line `guard.mjs` only for a router worker's call or when result lines wait for the lead: about 15 ms less
+  per Read, Grep, Glob, Bash or edit call. The relay loads the guard only for SubagentStart.
+
 ## [0.6.0] — 2026-11-21
 
 ### Fixed
